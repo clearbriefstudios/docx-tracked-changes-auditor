@@ -144,6 +144,12 @@ test("app.js wires sample loading and export buttons. It also checks clear and s
   assert.match(elements.get("export-note").textContent, /3 verified rows/);
   const revisionsTable = elements.get("revisions-table").children[0];
   assert.equal(revisionsTable.children[1].children.length, 3);
+  assert.match(revisionsTable.children[0].textContent, /Id/);
+  const logTable = elements.get("log-panel").children[1];
+  assert.match(logTable.children[0].textContent, /Linked insertions/);
+  assert.match(logTable.children[0].textContent, /Linked deletions/);
+  assert.equal(logTable.children[1].children[0].children.length, 10);
+  assert.match(logTable.children[1].children[0].textContent, /1 \(#1\)/);
   assert.equal(elements.get("accepted-preview").textContent,
     "Editorial handover note\nThe report clearly supports the launch plan.\nFirst line of the note.\nSecond line of the note.\nRegion\n\tStatus\nNorth\n\tReady for review\n");
 

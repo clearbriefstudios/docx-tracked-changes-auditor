@@ -189,7 +189,7 @@
     var unloggedValue = result.unloggedComputed ? String(result.unloggedRevisions.length) : "n/a";
     var unloggedSub = !result.unloggedComputed
       ? (log.provided ? "log unusable" : "no log supplied")
-      : (result.unloggedRevisions.length > 0 ? "missing from log" : "all revisions covered");
+      : (result.unloggedRevisions.length > 0 ? "missing from log" : "all covered by verified rows");
     var unloggedTone = result.unloggedComputed
       ? (result.unloggedRevisions.length > 0 ? "bad" : "good")
       : "";
@@ -332,14 +332,16 @@
       host.appendChild(make("p", "empty-state", "No tracked insertions or deletions were found in word/document.xml."));
       return;
     }
-    var table = createTable(["#", "Type", "Author", "Date", "Text", "Logged"]);
+    var table = createTable(["#", "Id", "Type", "Author", "Date", "Text", "Logged"]);
     result.revisions.forEach(function (revision) {
       var typeText = revision.type + (revision.depth > 1 ? " (nested depth " + revision.depth + ")" : "");
+      var revisionId = revision.id !== null && revision.id !== undefined && String(revision.id) !== "" ? String(revision.id) : "none";
       var loggedNode = revision.logged === true
         ? tag("Logged", "good")
         : (revision.logged === false ? tag("Unlogged", "bad") : tag("Not checked", "muted"));
       addTableRow(table.body, [
         String(revision.index),
+        revisionId,
         typeText,
         revision.author || "Unspecified",
         revision.date || "Not stated",
@@ -348,6 +350,12 @@
       ]);
     });
     host.appendChild(table.table);
+  }
+
+  function formatLinked(indices) {
+    var list = indices || [];
+    if (list.length === 0) return "0";
+    return String(list.length) + " (#" + list.join(", #") + ")";
   }
 
   function renderLogPanel(result) {
@@ -374,10 +382,10 @@
     host.appendChild(make(
       "p",
       "hint",
-      "Before text is checked in rejected text and after text is checked in accepted text. " +
+      "Before text is checked in rejected text and after text is checked in accepted text. Only verified rows count toward revision coverage. " +
         log.verifiedRows.length + " of " + log.totalRows + " " + plural(log.totalRows, "row") + " verified."
     ));
-    var table = createTable(["Row", "CSV line", "Line", "Before", "After", "Rule", "Status", "Issues"]);
+    var table = createTable(["Row", "CSV line", "Line", "Before", "After", "Rule", "Status", "Issues", "Linked insertions", "Linked deletions"]);
     log.rows.forEach(function (row) {
       var notes = row.issues.concat(row.warnings || []);
       var statusNode = row.status === "verified"
@@ -391,7 +399,9 @@
         { className: "text-cell", text: JSON.stringify(row.after) },
         row.rule === "" ? "Not given" : row.rule,
         statusNode,
-        { className: "issues-cell", text: notes.length > 0 ? notes.join(" ") : "No issues" }
+        { className: "issues-cell", text: notes.length > 0 ? notes.join(" ") : "No issues" },
+        formatLinked(row.linkedInsertions),
+        formatLinked(row.linkedDeletions)
       ]);
     });
     host.appendChild(table.table);
@@ -409,7 +419,7 @@
       return;
     }
     if (result.unloggedRevisions.length === 0) {
-      host.appendChild(make("p", "empty-state", "Every tracked insertion and deletion is covered by a change-log row."));
+      host.appendChild(make("p", "empty-state", "Every tracked insertion and deletion is covered by a verified change-log row."));
       return;
     }
     result.unloggedRevisions.forEach(function (revision) {

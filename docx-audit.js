@@ -1706,11 +1706,11 @@
           return;
         }
         if (revision.type === "insertion") {
-          revision.logged = rows.some(function (row) {
+          revision.logged = log.verifiedRows.some(function (row) {
             return row.after.trim() !== "" && row.after.indexOf(matchText) !== -1;
           });
         } else {
-          revision.logged = rows.some(function (row) {
+          revision.logged = log.verifiedRows.some(function (row) {
             return row.before.trim() !== "" && row.before.indexOf(matchText) !== -1;
           });
         }
@@ -1729,7 +1729,7 @@
           text: revision.text,
           reason: revision.text.trim() === ""
             ? "Revision has no text to match a change-log row"
-            : "No change-log row contains this " + (revision.type === "insertion" ? "after" : "before") + " text"
+            : "No verified change-log row contains this " + (revision.type === "insertion" ? "after" : "before") + " text"
         };
       });
       result.unloggedRevisions.forEach(function (revision) {
@@ -1760,12 +1760,14 @@
 
     if (result.clean) {
       var clean = result.clean;
-      var cleanHasTracked = clean.revisions.length > 0 || clean.limitations.moveRevisions > 0 || clean.limitations.propertyMarkRevisions > 0;
+      var cleanOtherMarkers = clean.limitations.moveRevisions + clean.limitations.formattingChanges + clean.limitations.propertyMarkRevisions;
+      var cleanHasTracked = clean.revisions.length > 0 || cleanOtherMarkers > 0;
       if (cleanHasTracked) {
         limitations.push({
           code: "clean_copy_has_revisions",
           message: "The clean copy contains tracked revision markers (" + clean.revisions.length +
-            " text revision(s) parsed). Its accepted text was used for the comparison, so treat the clean copy as provisional."
+            " text revision(s) parsed, " + cleanOtherMarkers +
+            " move, formatting or mark marker(s) found). Its accepted text was used for the comparison, so treat the clean copy as provisional."
         });
       }
       var comparison = compareTexts(revised.acceptedText, clean.acceptedText);
@@ -1828,7 +1830,7 @@
       summaryParts.push(revisionSummarySentence(result.revisionSummary));
       if (log.usable) {
         summaryParts.push(log.verifiedRows.length + " logged " + plural(log.verifiedRows.length, "row") +
-          " verified and every tracked revision is covered by the change log.");
+          " verified and every tracked revision is covered by a verified change-log row.");
         if (log.verifiedRows.some(function (row) { return row.warnings.length > 0; })) {
           summaryParts.push("Some logged line numbers differ from the extracted text lines and are shown as warnings.");
         }
@@ -1897,6 +1899,12 @@
       });
     }
     return lines.join("\n") + "\n";
+  }
+
+  function formatLinkedRevisions(indices) {
+    var list = indices || [];
+    if (list.length === 0) return "0";
+    return String(list.length) + " (#" + list.join(", #") + ")";
   }
 
   function mdCell(value) {
@@ -1984,11 +1992,12 @@
     lines.push("## Tracked revisions");
     lines.push("");
     if (result.revisions && result.revisions.length > 0) {
-      lines.push("| # | Type | Author | Date | Logged | Text |");
-      lines.push("|---|---|---|---|---|---|");
+      lines.push("| # | Id | Type | Author | Date | Logged | Text |");
+      lines.push("|---|---|---|---|---|---|---|");
       result.revisions.forEach(function (revision) {
         var loggedText = revision.logged === true ? "logged" : (revision.logged === false ? "unlogged" : "not checked");
-        lines.push("| " + revision.index + " | " + revision.type + " | " + mdCell(revision.author || "Unspecified") +
+        var revisionId = revision.id !== null && revision.id !== undefined && String(revision.id) !== "" ? revision.id : "none";
+        lines.push("| " + revision.index + " | " + mdCell(revisionId) + " | " + revision.type + " | " + mdCell(revision.author || "Unspecified") +
           " | " + mdCell(revision.date || "") + " | " + loggedText + " | " + mdCell(JSON.stringify(revision.text)) + " |");
       });
     } else {
@@ -2038,13 +2047,14 @@
       lines.push("- Flagged rows: " + result.log.flaggedRows.length);
       lines.push("");
       if (result.log.rows.length > 0) {
-        lines.push("| Row | CSV line | Line | Before | After | Rule | Status | Issues |");
-        lines.push("|---|---|---|---|---|---|---|---|");
+        lines.push("| Row | CSV line | Line | Before | After | Rule | Status | Issues | Linked insertions | Linked deletions |");
+        lines.push("|---|---|---|---|---|---|---|---|---|---|");
         result.log.rows.forEach(function (row) {
           var notes = row.issues.concat(row.warnings).join("; ");
           lines.push("| " + row.rowNumber + " | " + row.csvLine + " | " + mdCell(row.line || "") + " | " +
             mdCell(JSON.stringify(row.before)) + " | " + mdCell(JSON.stringify(row.after)) + " | " + mdCell(row.rule || "") +
-            " | " + row.status + " | " + mdCell(notes) + " |");
+            " | " + row.status + " | " + mdCell(notes) + " | " + mdCell(formatLinkedRevisions(row.linkedInsertions)) +
+            " | " + mdCell(formatLinkedRevisions(row.linkedDeletions)) + " |");
         });
         lines.push("");
       }
@@ -2056,7 +2066,7 @@
       lines.push("Unlogged revisions were not computed because no usable change-log CSV was supplied.");
       lines.push("");
     } else if (result.unloggedRevisions.length === 0) {
-      lines.push("Every tracked insertion and deletion is covered by a change-log row.");
+      lines.push("Every tracked insertion and deletion is covered by a verified change-log row.");
       lines.push("");
     } else {
       result.unloggedRevisions.forEach(function (revision) {

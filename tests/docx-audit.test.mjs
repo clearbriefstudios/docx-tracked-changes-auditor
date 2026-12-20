@@ -332,6 +332,29 @@ test("a tracked revision absent from the log is reported as unlogged", async () 
   assert.ok(result.issues.some((issue) => issue.code === "unlogged_revision"));
 });
 
+test("unlogged coverage counts verified rows only when flagged rows contain revision text", async () => {
+  const log = "line,before,after,rule\n" +
+    "2,,clearly ,insertion\n" +
+    "2,very much \n";
+  const result = await A.auditDocx({ revisedBytes: buildDocx({ bodyXml: simpleBody() }), logText: log });
+  assert.equal(result.status, "fail");
+  assert.equal(result.log.verifiedRows.length, 1);
+  assert.equal(result.log.flaggedRows.length, 1);
+  assert.equal(result.log.flaggedRows[0].status, "malformed_row");
+  assert.equal(result.revisions[0].logged, true);
+  assert.equal(result.revisions[1].logged, false);
+  assert.equal(result.unloggedRevisions.length, 1);
+  assert.equal(result.unloggedRevisions[0].id, "2");
+  assert.ok(result.issues.some((issue) => issue.code === "unlogged_revision"));
+  const markdown = A.buildMarkdownSummary(result);
+  assert.match(markdown, /Revision #2 \(deletion, id 2, author Maya Editor\)/);
+  const passMarkdown = A.buildMarkdownSummary(await A.auditDocx({
+    revisedBytes: buildDocx({ bodyXml: simpleBody() }),
+    logText: simpleLog()
+  }));
+  assert.match(passMarkdown, /covered by a verified change-log row/);
+});
+
 test("matching clean copy and complete log return PASS", async () => {
   const result = await A.auditDocx({
     revisedBytes: buildDocx({ bodyXml: simpleBody() }),
@@ -393,6 +416,35 @@ test("clean copy with tracked markers is REVIEW LIMITED when text agrees", async
   assert.equal(result.cleanComparison.match, true);
   assert.ok(result.limitations.some((item) => item.code === "clean_copy_has_revisions"));
   assert.equal(result.clean.revisions.length, 1);
+});
+
+test("clean copy with formatting change markers is REVIEW LIMITED when text agrees", async () => {
+  const cleanBody = '<w:p><w:r><w:rPr><w:b/>' +
+    '<w:rPrChange w:id="91" w:author="Ed" w:date="2026-12-18T10:00:00Z"><w:rPr/></w:rPrChange>' +
+    '</w:rPr><w:t>The report clearly supports the launch plan.</w:t></w:r></w:p>';
+  const result = await A.auditDocx({
+    revisedBytes: buildDocx({ bodyXml: simpleBody() }),
+    cleanBytes: buildDocx({ bodyXml: cleanBody }),
+    cleanName: "not-clean.docx",
+    logText: simpleLog()
+  });
+  assert.equal(result.clean.revisions.length, 0);
+  assert.equal(result.clean.limitations.formattingChanges, 1);
+  assert.equal(result.cleanComparison.match, true);
+  assert.equal(result.status, "limited");
+  assert.equal(result.statusTitle, "REVIEW LIMITED");
+  assert.ok(result.limitations.some((item) => item.code === "clean_copy_has_revisions"));
+});
+
+test("revision and log tables include revision ids and linked revision counts", async () => {
+  const result = await A.auditDocx({ revisedBytes: buildDocx({ bodyXml: simpleBody() }), logText: simpleLog() });
+  const markdown = A.buildMarkdownSummary(result);
+  assert.match(markdown, /\| # \| Id \| Type \| Author \| Date \| Logged \| Text \|/);
+  assert.match(markdown, /\| 1 \| 1 \| insertion \| Maya Editor \|/);
+  assert.match(markdown, /\| 2 \| 2 \| deletion \| Maya Editor \|/);
+  assert.match(markdown, /\| Linked insertions \| Linked deletions \|/);
+  assert.match(markdown, /1 \(#1\) \| 0 \|/);
+  assert.match(markdown, /0 \| 1 \(#2\) \|/);
 });
 
 test("optional log and clean copy are skipped and reported", async () => {
