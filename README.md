@@ -1,6 +1,6 @@
 # DOCX Tracked-Changes Delivery Auditor
 
-A static local browser tool from ClearBrief Team for proofreaders and publishing teams that deliver Word documents with Track Changes.
+A static local browser tool from ClearBrief Studios for proofreaders and publishing teams that deliver Word documents with Track Changes.
 
 ## Purpose
 
