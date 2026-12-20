@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOCX Tracked-Changes Delivery Auditor | ClearBrief</title>
+<meta name="description" content="Audit a revised Word DOCX against its clean copy and change log in the browser. Extract tracked insertions and deletions. Read comments and verify log rows, then export a Markdown audit summary.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div class="brand-row">
+      <img src="clearbrief-logo.png" alt="ClearBrief logo" width="64" height="64" class="logo">
+      <div>
+        <span class="badge">ClearBrief · local browser tool</span>
+        <h1>DOCX Tracked-Changes Delivery Auditor</h1>
+      </div>
+    </div>
+    <p class="lead">
+      Compare a revised Word document with its clean copy and change log before delivery.
+      The audit reads tracked insertions and deletions in the DOCX. It lists reviewer comments
+      and checks the accepted text inside this browser tab.
+    </p>
+  </header>
+
+  <section class="panel input-panel" aria-labelledby="inputs-heading">
+    <div class="panel-head">
+      <h2 id="inputs-heading">Delivery files</h2>
+      <div class="actions">
+        <button type="button" id="sample-btn" class="button secondary">Load ClearBrief sample</button>
+        <button type="button" id="clear-btn" class="button secondary">Clear</button>
+        <button type="button" id="run-btn" class="button primary">Run audit</button>
+      </div>
+    </div>
+
+    <div class="input-grid">
+      <div class="field">
+        <div class="field-head">
+          <label class="field-title" for="revised-file">Revised DOCX (required)</label>
+        </div>
+        <p class="hint" id="revised-hint">Word document with tracked changes, saved as .docx.</p>
+        <div class="file-row">
+          <input class="file-input" type="file" id="revised-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="revised-hint">
+          <label class="button secondary file-button" for="revised-file">Choose revised DOCX</label>
+          <span class="file-name" id="revised-name" aria-live="polite">No file selected</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label class="field-title" for="clean-file">Clean copy DOCX (optional)</label>
+        </div>
+        <p class="hint" id="clean-hint">Accepted clean copy, saved as .docx, for text comparison.</p>
+        <div class="file-row">
+          <input class="file-input" type="file" id="clean-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="clean-hint">
+          <label class="button secondary file-button" for="clean-file">Choose clean DOCX</label>
+          <span class="file-name" id="clean-name" aria-live="polite">No file selected</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label class="field-title" for="csv-file">Change-log CSV (optional)</label>
+        </div>
+        <p class="hint" id="csv-hint">Header: line,before,after,rule or compatible column names. Open a local file or paste below.</p>
+        <div class="file-row">
+          <input class="file-input" type="file" id="csv-file" accept=".csv,text/csv,text/plain" aria-describedby="csv-hint">
+          <label class="button secondary file-button" for="csv-file">Choose CSV</label>
+          <span class="file-name" id="csv-name" aria-live="polite">No file selected</span>
+        </div>
+        <label class="sub-label" for="csv-input">Paste change-log CSV</label>
+        <textarea id="csv-input" spellcheck="false" aria-describedby="csv-hint"></textarea>
+      </div>
+    </div>
+    <p class="privacy-note">Files stay in this browser tab. The page makes no network request and loads no remote script or font.</p>
+  </section>
+
+  <section id="results" class="results" aria-labelledby="results-heading">
+    <div class="results-head">
+      <h2 id="results-heading">Audit result</h2>
+      <div class="actions">
+        <button type="button" id="csv-btn" class="button secondary" disabled>Download verified CSV</button>
+        <button type="button" id="md-btn" class="button secondary" disabled>Download Markdown audit</button>
+        <button type="button" id="copy-btn" class="button secondary" disabled>Copy Markdown</button>
+      </div>
+    </div>
+
+    <div id="status-banner" class="status-banner neutral" role="status" aria-live="polite"></div>
+    <p id="export-note" class="export-note" aria-live="polite"></p>
+
+    <div id="error-panel" class="panel error-panel" hidden>
+      <h3>Blocking input errors</h3>
+      <ul id="error-list" class="issue-list"></ul>
+    </div>
+
+    <div id="result-body" hidden>
+      <div id="metrics" class="metrics"></div>
+
+      <div id="issues-wrap" class="panel issues-panel" hidden>
+        <h3>Issues to resolve</h3>
+        <ul id="issue-list" class="issue-list"></ul>
+      </div>
+
+      <div class="result-grid">
+        <article class="panel">
+          <h3>Revision counts</h3>
+          <div id="revision-summary"></div>
+        </article>
+        <article class="panel">
+          <h3>Comments</h3>
+          <div id="comment-summary"></div>
+        </article>
+        <article class="panel wide">
+          <h3>Tracked revisions</h3>
+          <div id="revisions-table" class="table-wrap"></div>
+        </article>
+        <article class="panel wide">
+          <h3>Change-log cross-check</h3>
+          <div id="log-panel"></div>
+        </article>
+        <article class="panel wide">
+          <h3>Unlogged revisions</h3>
+          <div id="unlogged-panel"></div>
+        </article>
+        <article class="panel wide">
+          <h3>Clean copy comparison</h3>
+          <div id="clean-panel"></div>
+        </article>
+        <article class="panel wide">
+          <h3>Limitations and archive checks</h3>
+          <div id="limits-panel"></div>
+        </article>
+        <article class="panel wide">
+          <details class="preview-details">
+            <summary>Accepted and rejected text preview</summary>
+            <p class="hint">Paragraph breaks appear as newlines and table cells are separated by tabs.</p>
+            <div class="preview-grid">
+              <div>
+                <h4>Accepted text</h4>
+                <pre id="accepted-preview" class="preview-text" tabindex="0"></pre>
+              </div>
+              <div>
+                <h4>Rejected text</h4>
+                <pre id="rejected-preview" class="preview-text" tabindex="0"></pre>
+              </div>
+            </div>
+          </details>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>ClearBrief Team · <a href="mailto:clearbrief.studios@proton.me">clearbrief.studios@proton.me</a> · Research and editorial services.</p>
+    <p class="small">The auditor reads OOXML DOCX parts in this browser. It does not edit Word files and sends no data anywhere.</p>
+  </footer>
+</main>
+<script src="docx-audit.js"></script>
+<script src="sample-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
